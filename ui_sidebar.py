@@ -1,4 +1,9 @@
-"""Sidebar: API key, model, station defaults, custom instructions."""
+"""Sidebar: case type, station defaults, custom instructions.
+
+The Gemini API key comes only from Streamlit Secrets / the GEMINI_API_KEY
+environment variable, and the model order is fixed in config.py, so officers
+never see or handle the key.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +12,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from config import AVAILABLE_MODELS, DEFAULT_STATION, StationConfig
+from config import DEFAULT_STATION, PRIMARY_MODEL, StationConfig
 
 CASE_TYPE_OPTIONS = {
     "AUTO": "Auto-detect from FIR / CD",
@@ -26,7 +31,7 @@ class SidebarSettings:
     case_type_override: str
 
 
-def _preset_api_key() -> str:
+def load_api_key() -> str:
     try:
         secret = st.secrets.get("GEMINI_API_KEY", "")
     except (FileNotFoundError, KeyError, st.errors.StreamlitAPIException):
@@ -39,23 +44,6 @@ def _preset_api_key() -> str:
 def render_sidebar() -> SidebarSettings:
     with st.sidebar:
         st.header("⚙️ அமைப்புகள் / Settings")
-        preset = _preset_api_key()
-        typed = st.text_input(
-            "Gemini API Key",
-            type="password",
-            placeholder="Loaded from secrets" if preset else "Paste your key",
-            help="Read from st.secrets / GEMINI_API_KEY env var when available. "
-                 "Never stored on disk by this app.",
-        )
-        api_key = typed.strip() or preset
-        st.caption("🔑 Key loaded" if api_key else "⚠️ No API key yet")
-
-        model = st.selectbox(
-            "Model",
-            AVAILABLE_MODELS,
-            format_func=lambda m: f"{m} (Recommended)"
-            if m == AVAILABLE_MODELS[0] else f"{m} (fallback)",
-        )
         case_type = st.selectbox(
             "Case type",
             list(CASE_TYPE_OPTIONS),
@@ -78,4 +66,4 @@ def render_sidebar() -> SidebarSettings:
                         "Accused arrested and released on station bail on 12.03.2026",
             height=120,
         )
-    return SidebarSettings(api_key, model, station, custom, case_type)
+    return SidebarSettings(load_api_key().strip(), PRIMARY_MODEL, station, custom, case_type)

@@ -153,7 +153,7 @@ def extract_case(
     Tries the chosen model, then FALLBACK_MODELS; busy models are retried first.
     """
     if not api_key.strip():
-        raise ExtractionError("Gemini API key is missing. Add it in the sidebar or secrets.")
+        raise ExtractionError("Gemini API key is missing. Add GEMINI_API_KEY to Streamlit Secrets.")
     if not docs:
         raise ExtractionError("Upload at least one Case Diary document.")
 

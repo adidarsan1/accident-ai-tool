@@ -22,7 +22,7 @@ export is also provided.
 - Small uploads are sent inline; large ones go through the Gemini File API and are deleted afterwards
 - Structured JSON output via a Pydantic `response_schema`
 - Busy models are retried, then the app falls back through `gemini-3.8-flash`, `gemini-3.5-flash` and `gemini-2.5-flash`
-- `gemini-2.5-pro` is no longer offered to new API keys; change models in `config.py`
+- `gemini-2.5-pro` is no longer offered to new API keys; the model order is set in `config.py`
 - Case-type detection: Simple (281, 125(a)) / Grievous (auto-alters to 125(b)) / Fatal (106(1))
 - Automatic repair of mixed-script words (Hindi / Malayalam / English letters inside Tamil): a
   second Gemini pass rewrites only those words; a fix is accepted only if every number is
@@ -35,7 +35,7 @@ export is also provided.
 
 ```text
 app.py               Streamlit UI: upload, generate, review/edit tabs, downloads
-ui_sidebar.py        Sidebar: API key, model, case type, station & IO defaults
+ui_sidebar.py        Sidebar: case type, station & IO defaults, custom instructions
 gemini_extractor.py  Gemini multimodal call, File API handling, model fallback
 prompts.py           TN Police Tamil drafting system instructions
 schemas.py           Pydantic models (Gemini response schema + app data model)
@@ -56,11 +56,11 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Provide the API key (get one at https://aistudio.google.com/apikey) in **one** of these ways:
+Provide the API key (get one at https://aistudio.google.com/apikey) in **one** of these ways.
+The app has no key or model field in its UI: officers never see the key.
 
 - `cp .streamlit/secrets.toml.example .streamlit/secrets.toml` and edit it, or
-- `export GEMINI_API_KEY=...`, or
-- paste it into the sidebar password field at runtime.
+- `export GEMINI_API_KEY=...`
 
 ```bash
 streamlit run app.py
@@ -98,8 +98,7 @@ git push -u origin main
 4. Click **Deploy**. `.streamlit/config.toml` sets the theme and `maxUploadSize = 50`.
 
 > A public Streamlit Cloud app runs on your API key for anyone who has the link.
-> Keep the app private (Settings → Sharing) or leave the secret empty so each officer
-> pastes their own key.
+> Keep the app private (Settings → Sharing) and invite only your officers.
 
 ## Customising
 

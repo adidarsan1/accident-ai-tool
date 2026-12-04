@@ -278,7 +278,8 @@ def main() -> None:
     if not docs:
         st.info("Upload the Case Diary files to start.")
     elif not settings.api_key:
-        st.warning("Add a Gemini API key in the sidebar to start.")
+        st.error("Gemini API key is not configured. Administrator: add GEMINI_API_KEY "
+                 "in Streamlit Cloud → App settings → Secrets (or .streamlit/secrets.toml).")
 
     data: CaseExtraction | None = st.session_state.get(STATE_RESULT)
     if data is None:
