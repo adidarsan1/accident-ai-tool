@@ -1,6 +1,6 @@
 import pytest
 
-from config import DEFAULT_STATION, STATEMENT_CLOSING_LINE
+from config import DEFAULT_STATION, POLICE_CLOSING_LINE, STATEMENT_CLOSING_LINE
 from gemini_extractor import ExtractionError, make_doc, mime_type_for
 from prompts import SYSTEM_INSTRUCTION, build_user_prompt
 from text_export import build_txt, split_paragraphs, statement_text
@@ -24,6 +24,8 @@ def test_system_instruction_has_mandatory_rules():
     assert STATEMENT_CLOSING_LINE in SYSTEM_INSTRUCTION
     assert "Mechanical Defect" in SYSTEM_INSTRUCTION
     assert "நான்குமால்" in SYSTEM_INSTRUCTION
+    assert POLICE_CLOSING_LINE in SYSTEM_INSTRUCTION
+    assert "NEVER invent" in SYSTEM_INSTRUCTION
 
 
 def test_user_prompt_includes_station_and_override():
