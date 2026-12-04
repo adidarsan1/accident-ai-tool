@@ -5,9 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 # gemini-2.5-pro returns 404 for new API keys (retired by Google, Dec 2026).
-PRIMARY_MODEL = "gemini-3.8-flash"
-FALLBACK_MODEL = "gemini-2.5-flash"
-AVAILABLE_MODELS = (PRIMARY_MODEL, FALLBACK_MODEL)
+# Tried in this order; a busy (503/504) model is retried, then the next is tried.
+# gemini-3.6-flash first: in Dec 2026 tests 3.8-flash was repeatedly overloaded/hung.
+PRIMARY_MODEL = "gemini-3.6-flash"
+FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash")
+FALLBACK_MODEL = FALLBACK_MODELS[-1]
+AVAILABLE_MODELS = (PRIMARY_MODEL, *FALLBACK_MODELS)
+
+RETRIES_PER_MODEL = 2          # extra attempts when a model answers "busy" (500/502/503)
+RETRY_DELAY_SECONDS = 8        # doubled after each attempt
+REQUEST_TIMEOUT_SECONDS = 300  # one generation; a hung model is abandoned for the next
 
 TAMIL_FONT = "SakalBharathi"
 

@@ -13,8 +13,11 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 from config import (
-    FALLBACK_MODEL,
+    FALLBACK_MODELS,
     INLINE_BYTES_LIMIT,
+    REQUEST_TIMEOUT_SECONDS,
+    RETRIES_PER_MODEL,
+    RETRY_DELAY_SECONDS,
     MAX_FILE_BYTES,
     SUPPORTED_MIME_TYPES,
     StationConfig,
@@ -28,6 +31,16 @@ ProgressFn = Callable[[str], None]
 
 _FILE_POLL_SECONDS = 2
 _FILE_POLL_TIMEOUT = 300
+_TRANSIENT_STATUS = {500, 502, 503, 504}
+_RETRY_SAME_MODEL = {500, 502, 503}  # fast "busy" answers; 504/timeouts move on
+
+BUSY_MESSAGE = (
+    "Google's Gemini servers are busy right now (all models tried). "
+    "Please wait 2-3 minutes and click Generate again. "
+    "Gemini சர்வர்கள் தற்போது பிஸியாக உள்ளன — 2-3 நிமிடம் கழித்து மீண்டும் முயற்சிக்கவும்."
+)
+
+_sleep = time.sleep  # replaced in tests
 
 
 class ExtractionError(RuntimeError):
@@ -136,35 +149,76 @@ def extract_case(
 ) -> tuple[CaseExtraction, str]:
     """Run extraction; returns (extraction, model_actually_used).
 
-    Falls back to the flash model once if the chosen model errors out.
+    Tries the chosen model, then FALLBACK_MODELS; busy models are retried first.
     """
     if not api_key.strip():
         raise ExtractionError("Gemini API key is missing. Add it in the sidebar or secrets.")
     if not docs:
         raise ExtractionError("Upload at least one Case Diary document.")
 
-    client = genai.Client(api_key=api_key.strip())
+    client = genai.Client(
+        api_key=api_key.strip(),
+        http_options=types.HttpOptions(
+            timeout=REQUEST_TIMEOUT_SECONDS * 1000,
+            # Our own retry loop below decides; stacking SDK retries made runs >10 min.
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
     progress("Uploading CD files to Gemini...")
     parts, remote_files = _build_parts(client, docs, progress)
     prompt = build_user_prompt(
         station, custom_instructions, case_type_override, [d.name for d in docs]
     )
-    models_to_try = [model] + ([FALLBACK_MODEL] if model != FALLBACK_MODEL else [])
-    last_error: Exception | None = None
+    models_to_try = [model, *(m for m in FALLBACK_MODELS if m != model)]
+    errors: list[Exception] = []
     try:
         for candidate in models_to_try:
-            progress(
-                f"Extracting Tamil & English records (FIR, AR, WC/PMR, MVI, Mahazar) "
-                f"with {candidate}..."
-            )
             try:
-                return _generate(client, candidate, parts, prompt), candidate
-            # Exception (not just APIError): dropped connections surface as the
-            # HTTP library's own errors and must also trigger the fallback.
-            except Exception as exc:  # noqa: BLE001
+                return _generate_with_retry(client, candidate, parts, prompt, progress), candidate
+            except Exception as exc:  # noqa: BLE001 - network errors are not APIError
                 logger.exception("Extraction failed with %s", candidate)
-                last_error = exc
-                progress(f"{candidate} failed ({type(exc).__name__}); trying fallback...")
+                errors.append(exc)
+                progress(f"{candidate} unavailable ({_describe(exc)}); trying next model...")
     finally:
         _cleanup(client, remote_files)
-    raise ExtractionError(f"Extraction failed on all models: {last_error}")
+    if errors and all(is_transient(e) for e in errors):
+        raise ExtractionError(BUSY_MESSAGE)
+    raise ExtractionError(f"Extraction failed on all models. Last error: {errors[-1] if errors else ''}")
+
+
+def is_transient(exc: Exception) -> bool:
+    """Server overload / timeout / dropped connection: worth retrying later."""
+    if isinstance(exc, genai_errors.APIError):
+        return exc.code in _TRANSIENT_STATUS or exc.code == 429
+    return not isinstance(exc, (ValueError, ExtractionError))
+
+
+def _describe(exc: Exception) -> str:
+    code = getattr(exc, "code", None)
+    return f"{code} {getattr(exc, 'status', '')}".strip() if code else type(exc).__name__
+
+
+def _generate_with_retry(
+    client: genai.Client,
+    model: str,
+    parts: list[types.Part],
+    prompt: str,
+    progress: ProgressFn,
+) -> CaseExtraction:
+    """Retry a model that answers "busy"; hung or dropped requests move on at once."""
+    delay = RETRY_DELAY_SECONDS
+    for attempt in range(RETRIES_PER_MODEL + 1):
+        progress(
+            "Extracting Tamil & English records (FIR, AR, WC/PMR, MVI, Mahazar) "
+            f"with {model}" + (f" (retry {attempt})..." if attempt else "...")
+        )
+        try:
+            return _generate(client, model, parts, prompt)
+        except genai_errors.APIError as exc:
+            # 429 = quota for this model: move on to the next model instead.
+            if exc.code not in _RETRY_SAME_MODEL or attempt == RETRIES_PER_MODEL:
+                raise
+            progress(f"{model} is busy ({exc.code}); waiting {delay}s...")
+        _sleep(delay)
+        delay *= 2
+    raise ExtractionError(f"{model}: retries exhausted")

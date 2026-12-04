@@ -2,7 +2,7 @@
 
 Streamlit app for Tamil Nadu Police (TIW / Law & Order) that reads scanned Case Diary
 documents (FIR, AR, Wound Certificate, PMR, MVI Form AIR, Observation Mahazar, Rough
-Sketch; typed or handwritten Tamil/English) with **Gemini** (default `gemini-3.8-flash`) and drafts:
+Sketch; typed or handwritten Tamil/English) with **Gemini** (default `gemini-3.6-flash`) and drafts:
 
 1. **பகுதி I** – Section 180(3) BNSS witness statements (copy-ready for CCTNS)
 2. **பகுதி II** – Memo of Evidence (witness table)
@@ -21,7 +21,7 @@ export is also provided.
 - Multi-file upload (PDF/JPG/PNG, up to 50 MB each) with page counts
 - Small uploads are sent inline; large ones go through the Gemini File API and are deleted afterwards
 - Structured JSON output via a Pydantic `response_schema`
-- Automatic fallback from `gemini-3.8-flash` to `gemini-2.5-flash` on error
+- Busy models are retried, then the app falls back through `gemini-3.8-flash`, `gemini-3.5-flash` and `gemini-2.5-flash`
 - `gemini-2.5-pro` is no longer offered to new API keys; change models in `config.py`
 - Case-type detection: Simple (281, 125(a)) / Grievous (auto-alters to 125(b)) / Fatal (106(1))
 - Rule checks: mandatory closing line, missing accused age / arrest date / DL, unaltered sections
