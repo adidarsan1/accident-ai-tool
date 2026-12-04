@@ -135,3 +135,10 @@ def test_quota_429_skips_to_next_model_without_retry(monkeypatch, extraction):
                           error=lambda: busy(429))
     _, used = ge.extract_case("key", PRIMARY_MODEL, [ge.make_doc("a.png", b"x")], DEFAULT_STATION)
     assert used == NEXT_MODEL and client.models.calls == [PRIMARY_MODEL, NEXT_MODEL]
+
+
+def test_glitched_draft_triggers_repair_call(monkeypatch, extraction):
+    bad = extraction.statements[0].model_copy(update={"statement_paragraphs": ["சாலை समीपத்தில்."]})
+    client = install_fake(monkeypatch, extraction.model_copy(update={"statements": [bad]}))
+    ge.extract_case("key", PRIMARY_MODEL, [ge.make_doc("a.png", b"x")], DEFAULT_STATION)
+    assert client.models.calls == [PRIMARY_MODEL, PRIMARY_MODEL]  # draft + repair

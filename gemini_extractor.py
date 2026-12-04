@@ -24,6 +24,7 @@ from config import (
 )
 from prompts import SYSTEM_INSTRUCTION, build_user_prompt
 from schemas import CaseExtraction
+from script_repair import repair_script_glitches
 
 logger = logging.getLogger(__name__)
 
@@ -174,11 +175,16 @@ def extract_case(
     try:
         for candidate in models_to_try:
             try:
-                return _generate_with_retry(client, candidate, parts, prompt, progress), candidate
+                draft = _generate_with_retry(client, candidate, parts, prompt, progress)
             except Exception as exc:  # noqa: BLE001 - network errors are not APIError
                 logger.exception("Extraction failed with %s", candidate)
                 errors.append(exc)
                 progress(f"{candidate} unavailable ({_describe(exc)}); trying next model...")
+                continue
+            repaired, _fixed, _left = repair_script_glitches(
+                client, [candidate, *FALLBACK_MODELS], draft, progress
+            )
+            return repaired, candidate
     finally:
         _cleanup(client, remote_files)
     if errors and all(is_transient(e) for e in errors):

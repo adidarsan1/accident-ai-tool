@@ -24,6 +24,9 @@ export is also provided.
 - Busy models are retried, then the app falls back through `gemini-3.8-flash`, `gemini-3.5-flash` and `gemini-2.5-flash`
 - `gemini-2.5-pro` is no longer offered to new API keys; change models in `config.py`
 - Case-type detection: Simple (281, 125(a)) / Grievous (auto-alters to 125(b)) / Fatal (106(1))
+- Automatic repair of mixed-script words (Hindi / Malayalam / English letters inside Tamil): a
+  second Gemini pass rewrites only those words; a fix is accepted only if every number is
+  unchanged and no glitch remains, otherwise the word stays flagged for the officer
 - Rule checks: mandatory closing line, missing accused age / arrest date / DL, unaltered sections
 - Review tabs: case summary and checklist; editable statements with copy button; editable memo table and charge sheet
 - Your edits are included in the downloaded `.docx` and `.txt`
@@ -36,7 +39,8 @@ ui_sidebar.py        Sidebar: API key, model, case type, station & IO defaults
 gemini_extractor.py  Gemini multimodal call, File API handling, model fallback
 prompts.py           TN Police Tamil drafting system instructions
 schemas.py           Pydantic models (Gemini response schema + app data model)
-case_logic.py        Section alteration, closing-line and missing-field checks
+case_logic.py        Section alteration, closing-line, missing-field and mixed-script checks
+script_repair.py     Second Gemini pass that repairs mixed-script words safely
 docx_builder.py      SakalBharathi .docx generator (header, statements, memo table, charge sheet)
 text_export.py       Plain-text export
 config.py            Models, limits, station defaults
